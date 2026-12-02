@@ -60,15 +60,31 @@ function blankState() {
 
 function loadState() {
   try {
-    return { ...blankState(), ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') };
+    return tidy({ ...blankState(), ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') });
   } catch {
     return blankState();
   }
 }
 
+// Books shelved before follow-ups existed get an empty list.
+function tidy(data) {
+  for (const book of data.books) {
+    book.notes ||= [];
+    book.followups ||= [];
+  }
+  return data;
+}
+
+// Follow-ups not yet done.
+const toDo = (book) => book.followups.filter((f) => !f.done);
+// One follow-up per line of text.
+const followupsFrom = (text, at = Date.now()) =>
+  text.split('\n').map((t) => t.trim()).filter(Boolean).map((text, i) => ({ id: newId(), text, at: at + i, done: null }));
+
 function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    renderDot();
   } catch {
     toast('This browser would not save that.');
   }
@@ -123,7 +139,7 @@ function matches(book) {
   if (shelfFilter.tag && shelfFilter.tag !== '♥' && !book.tags.includes(shelfFilter.tag)) return false;
   const q = shelfFilter.q.trim().toLowerCase();
   if (!q) return true;
-  const text = [book.title, book.author, book.elsewhere, ...book.tags, ...book.notes.flatMap((n) => [n.q, n.text])].join(' ').toLowerCase();
+  const text = [book.title, book.author, book.elsewhere, ...book.tags, ...book.notes.flatMap((n) => [n.q, n.text]), ...book.followups.map((f) => f.text)].join(' ').toLowerCase();
   return q.split(/\s+/).every((word) => text.includes(word));
 }
 
@@ -149,10 +165,11 @@ function spineSize(book) {
 function spineHTML(book) {
   const { height, width } = spineSize(book);
   const c = cloth(book);
-  const label = `${book.title}${book.author ? `, ${book.author}` : ''}${book.fav ? ' (a favorite)' : ''}`;
+  const label = `${book.title}${book.author ? `, ${book.author}` : ''}${book.fav ? ' (a favorite)' : ''}${toDo(book).length ? ' (has follow-ups)' : ''}`;
   return `<div class="slot"><button class="spine${book.fav ? ' has-fav' : ''}" data-action="pull" data-id="${book.id}"
       style="--bg:${c.bg};--fg:${c.fg};--h:${height}px;--w:${width}px" aria-label="${esc(label)}" title="${esc(label)}">
     ${book.notes.length ? '<i class="ribbon" aria-hidden="true"></i>' : ''}
+    ${toDo(book).length ? '<i class="slip" aria-hidden="true"></i>' : ''}
     <span class="t" aria-hidden="true">${esc(shortTitle(book.title))}</span>
     ${book.fav ? `<span class="fav">${HEART}</span>` : ''}
   </button></div>`;
@@ -298,6 +315,14 @@ function renderBook() {
         : jotting ? '' : '<p class="no-notes">No notes yet. Is there anything you remember?</p>'}
       ${jotting ? jotHTML(book) : ''}
       ${book.elsewhere ? `<p class="elsewhere"><b>Notes elsewhere:</b> ${esc(book.elsewhere)}</p>` : ''}
+      <section class="fu">
+        <h3>Follow-ups</h3>
+        ${book.followups.length ? `<ul class="fu-list">${followupList(book)}</ul>` : ''}
+        <form class="fu-add" id="fu-form">
+          <input name="text" autocomplete="off" maxlength="200" placeholder="${book.followups.length ? 'Another follow-up' : 'Anything to do because of this book?'}" aria-label="A follow-up">
+          <button class="btn quiet" type="submit">Add</button>
+        </form>
+      </section>
       <div class="foot">
         ${jotting ? '' : '<button class="btn primary" data-action="jot">Jot something down</button>'}
         <button class="btn quiet" data-action="edit-book">Edit details</button>
@@ -348,6 +373,76 @@ document.addEventListener('submit', (event) => {
   renderBook();
   RENDER[view]();
   toast('Kept.');
+});
+
+/* ---------- Follow-ups ---------- */
+
+// Open ones first, in the order they were added; done ones after, most recently done first.
+function followupList(book, { onlyOpen = false } = {}) {
+  const items = [...toDo(book).sort((a, b) => a.at - b.at),
+    ...(onlyOpen ? [] : book.followups.filter((f) => f.done).sort((a, b) => b.done - a.done))];
+  return items.map((f) => `<li class="fu-item${f.done ? ' done' : ''}">
+    <label><input type="checkbox" data-followup="${f.id}" data-book="${book.id}" ${f.done ? 'checked' : ''}>
+      <span>${esc(f.text)}</span></label>
+    ${f.done ? `<span class="fu-when">done ${shortDate(f.done)}</span>` : ''}
+    <button class="btn danger" data-action="remove-followup" data-id="${f.id}" data-book="${book.id}" aria-label="Remove this follow-up">Remove</button>
+  </li>`).join('');
+}
+
+const shortDate = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+// The follow-ups tab: every book with something still to do, the most recent first.
+function renderFollowups() {
+  const latest = (b) => Math.max(...toDo(b).map((f) => f.at));
+  const books = state.books.filter((b) => toDo(b).length).sort((a, b) => latest(b) - latest(a));
+  const done = state.books.flatMap((b) => b.followups.filter((f) => f.done).map((f) => ({ book: b, f })))
+    .sort((a, b) => b.f.done - a.f.done).slice(0, 12);
+  $('#followups').innerHTML = (books.length ? books.map((book) => `
+    <article class="cp-book" style="--book:${cloth(book).bg}">
+      <h3><button data-action="pull" data-id="${book.id}"><span class="swatch" aria-hidden="true"></span>${esc(book.title)}</button></h3>
+      ${book.author ? `<p class="by">${esc(book.author)}</p>` : ''}
+      <ul class="fu-list">${followupList(book, { onlyOpen: true })}</ul>
+    </article>`).join('')
+    : `<p class="empty">Nothing waiting. When a book leaves you something to do, add it when you shelve the book or from its card.</p>`)
+    + (done.length ? `<details class="fu-done"><summary>Done lately</summary><ul class="fu-list">
+        ${done.map(({ book, f }) => `<li class="fu-item done"><span>${esc(f.text)}</span><span class="fu-when">${esc(shortTitle(book.title))}, done ${shortDate(f.done)}</span></li>`).join('')}
+      </ul></details>` : '');
+}
+
+// A small dot on the tab while anything is waiting.
+function renderDot() {
+  $('#followups-dot').hidden = !state.books.some((b) => toDo(b).length);
+}
+
+document.addEventListener('submit', (event) => {
+  if (event.target.id !== 'fu-form') return;
+  event.preventDefault();
+  const book = bookById(openId);
+  const added = followupsFrom(event.target.text.value);
+  if (!added.length) return;
+  book.followups.push(...added);
+  save();
+  renderBook();
+  RENDER[view]();
+  document.querySelector(`.spine[data-id="${book.id}"]`)?.classList.add('pulled');
+  $('#fu-form input').focus();
+});
+
+// Checking one off keeps it, struck through, with the day it was done.
+document.addEventListener('change', (event) => {
+  const id = event.target.dataset.followup;
+  if (!id) return;
+  const book = bookById(event.target.dataset.book);
+  const f = book.followups.find((x) => x.id === id);
+  f.done = event.target.checked ? Date.now() : null;
+  save();
+  if (openId) renderBook();
+  // Let the tick show for a moment before the list rearranges.
+  setTimeout(() => {
+    RENDER[view]();
+    if (openId) document.querySelector(`.spine[data-id="${openId}"]`)?.classList.add('pulled');
+  }, view === 'followups' ? 600 : 0);
+  if (f.done) toast('Done.');
 });
 
 /* ---------- Shelving and editing ---------- */
@@ -402,7 +497,7 @@ editForm.addEventListener('submit', (event) => {
     const notes = [];
     if (form.get('remember').trim()) notes.push({ id: newId(), q: REMEMBER, text: form.get('remember').trim(), at: now });
     answers(editForm, PROMPTS).forEach((a, i) => notes.push({ id: newId(), ...a, at: now + 1 + i }));
-    state.books.push({ id: newId(), ...details, notes, added: now, cloth: nextCloth() });
+    state.books.push({ id: newId(), ...details, notes, followups: followupsFrom(form.get('followups'), now), added: now, cloth: nextCloth() });
     toast('On the shelf.');
   }
   save();
@@ -427,7 +522,7 @@ function renderCommonplace() {
 
 /* ---------- Views ---------- */
 
-const RENDER = { shelf: renderShelf, commonplace: renderCommonplace };
+const RENDER = { shelf: renderShelf, commonplace: renderCommonplace, followups: renderFollowups };
 
 function show(next) {
   view = next;
@@ -437,6 +532,7 @@ function show(next) {
   }
   for (const name of Object.keys(RENDER)) $(`#view-${name}`).hidden = name !== next;
   RENDER[next]();
+  renderDot();
 }
 
 function toast(message) {
@@ -479,6 +575,13 @@ document.addEventListener('click', (event) => {
     RENDER[view]();
   }
   else if (action === 'edit-book') openEdit(book);
+  else if (action === 'remove-followup') {
+    const owner = bookById(el.dataset.book);
+    owner.followups = owner.followups.filter((f) => f.id !== el.dataset.id);
+    save();
+    if (openId) renderBook();
+    RENDER[view]();
+  }
   else if (action === 'remove-book') {
     const target = bookById(editForm.id.value);
     if (!confirm(`Take “${target.title}” off the shelf? Its notes go with it.`)) return;
@@ -649,7 +752,7 @@ $('#import-form').addEventListener('submit', (event) => {
   // Oldest first, so the shelf's order of shelving matches the order of reading.
   chosen.reverse().forEach((b, i) => {
     for (const t of b.tags) if (!state.tags.includes(t)) state.tags.push(t);
-    state.books.push({ id: newId(), title: b.title, author: b.author, read: b.read, tags: b.tags, fav: false, elsewhere: '', notes: [], added: now + i, cloth: nextCloth() });
+    state.books.push({ id: newId(), title: b.title, author: b.author, read: b.read, tags: b.tags, fav: false, elsewhere: '', notes: [], followups: [], added: now + i, cloth: nextCloth() });
   });
   save();
   importDialog.close();
@@ -702,7 +805,7 @@ $('#import-file').addEventListener('change', async (event) => {
   }
   if (!confirm(`Replace everything on this device with this backup? It holds ${data.books.length} books. What is here now will be gone.`)) return;
   for (const key of Object.keys(state)) delete state[key];
-  Object.assign(state, blankState(), data);
+  Object.assign(state, tidy({ ...blankState(), ...data }));
   save();
   show(view);
   toast('Restored.');

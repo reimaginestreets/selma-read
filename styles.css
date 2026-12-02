@@ -420,3 +420,37 @@ footer .backup .btn { font-size: 14px; padding: 7px 14px; }
   .book h2 { font-size: 24px; }
   #filter .arrange { margin-left: 0; }
 }
+
+/* A book with follow-ups waiting has a slip of paper tucked into its top edge. */
+.spine .slip {
+  position: absolute;
+  top: -13px; left: 5px;
+  width: 13px; height: 19px;
+  background: #FFFDFA;
+  border: 1px solid #CFC4B2;
+  border-bottom: 0;
+  border-radius: 1px 1px 0 0;
+  transform: rotate(-4deg);
+}
+
+/* Follow-ups on a book's card and on their own tab */
+.fu { display: grid; gap: 10px; }
+.fu h3 { margin: 0; font: 500 12px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.fu-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fu-item { display: flex; align-items: baseline; gap: 10px; }
+.fu-item label { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: baseline; cursor: pointer; font-size: 16px; font-weight: 400; }
+.fu-item input { accent-color: var(--sage-deep); width: 17px; height: 17px; flex: none; position: relative; top: 3px; margin: 0; }
+.fu-item span { overflow-wrap: anywhere; }
+.fu-item.done label > span, .fu-item.done > span:first-child { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--plank); }
+.fu-when { flex: none; font-size: 13px; color: var(--muted); text-decoration: none; }
+.fu-item .btn.danger { font-size: 13px; padding: 0 2px; opacity: 0; }
+.fu-item:hover .btn.danger, .fu-item .btn.danger:focus-visible { opacity: 1; }
+@media (hover: none) { .fu-item .btn.danger { opacity: 1; } }
+.fu-add { display: flex; gap: 8px; padding: 0; }
+.fu-add input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.fu-add .btn { padding: 8px 14px; font-size: 14px; }
+#followups .fu-list { margin-top: 4px; }
+.fu-done { margin-top: 8px; color: var(--muted); }
+.fu-done summary { cursor: pointer; font-size: 14px; margin-bottom: 10px; }
+.fu-done .fu-item { font-size: 15px; }
+.tab .waiting { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--clay); margin-left: 6px; vertical-align: 2px; }

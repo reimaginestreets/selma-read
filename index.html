@@ -28,6 +28,7 @@
     <nav class="tabs" aria-label="Sections">
       <button class="tab" data-view="shelf" aria-current="page">Shelf</button>
       <button class="tab" data-view="commonplace">Commonplace book</button>
+      <button class="tab" data-view="followups">Follow-ups<i class="waiting" id="followups-dot" hidden></i></button>
     </nav>
   </header>
 
@@ -47,6 +48,12 @@
     <section id="view-commonplace" hidden>
       <p class="intro">Everything you wanted to remember, from every book, in one place. Newest thoughts first.</p>
       <div id="commonplace"></div>
+    </section>
+
+    <!-- Follow-ups: the things a book asked of you, until they are done -->
+    <section id="view-followups" hidden>
+      <p class="intro">Things to do because of a book: a copy to find, lines to copy by hand, an author to look up. Check them off as you go.</p>
+      <div id="followups"></div>
     </section>
   </main>
 
@@ -95,6 +102,9 @@
           <textarea name="remember" rows="4"></textarea>
         </label>
         <fieldset class="questions" id="edit-questions"></fieldset>
+        <label>Any follow-ups from this book? <span class="optional">optional, one per line</span>
+          <textarea name="followups" rows="3" placeholder="Get a hard copy&#10;Copy out the lines about the tides by hand&#10;Look up an author it mentions"></textarea>
+        </label>
       </div>
       <label>Notes anywhere else? <span class="optional">optional</span>
         <input name="elsewhere" autocomplete="off" maxlength="120" placeholder="e.g., Lochby; Marginalia">
